@@ -1,3 +1,4 @@
+import pytest
 from tree_sitter import Parser
 
 from aletheore.endpoints import (
@@ -182,6 +183,34 @@ def test_map_api_endpoints_labels_quart_routes(tmp_path):
         ("GET", "/items", "quart"),
         ("POST", "/users", "quart"),
         ("PUT", "/users", "quart"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("imports", "constructor", "handler_args", "framework"),
+    [
+        ("from sanic import Sanic, Blueprint", 'Blueprint("b", url_prefix="/v1")', "request", "sanic"),
+        ("from quart import Blueprint", 'Blueprint("b", __name__, url_prefix="/v1")', "", "quart"),
+        ("from flask import Blueprint", 'Blueprint("b", __name__, url_prefix="/v1")', "", "flask"),
+        ("from flask import Blueprint\nimport quart", 'Blueprint("b", __name__, url_prefix="/v1")', "", "flask"),
+        ("from sanic import Blueprint\nimport quart", 'Blueprint("b", url_prefix="/v1")', "request", "flask"),
+    ],
+)
+def test_map_api_endpoints_labels_blueprint_routes(tmp_path, imports, constructor, handler_args, framework):
+    (tmp_path / "views.py").write_text(
+        f'{imports}\n'
+        f'bp = {constructor}\n'
+        '@bp.get("/b")\n'
+        f'async def b({handler_args}): ...\n'
+        '@bp.route("/items", methods=["POST", "PUT"])\n'
+        f'async def items({handler_args}): ...\n',
+        encoding="utf-8",
+    )
+    entries = map_api_endpoints(tmp_path)["endpoints"]
+    assert {(e["method"], e["path"], e["framework"]) for e in entries} == {
+        ("GET", "/v1/b", framework),
+        ("POST", "/v1/items", framework),
+        ("PUT", "/v1/items", framework),
     }
 
 
